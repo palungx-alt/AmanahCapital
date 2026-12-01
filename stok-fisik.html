@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Amanah Capital - Dashboard Stok Fisik Real-time</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { background: #f8fafc; font-family: 'Inter', sans-serif; }
+        .glass-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border: 1px solid rgba(16, 185, 129, 0.2); box-shadow: 0 4px 20px rgba(0,0,0,0.05); }
+        select.custom-scroll { max-height: 200px; overflow-y: auto; }
+        select.custom-scroll option { padding: 8px 12px; }
+        .loader { border: 3px solid #e2e8f0; border-top: 3px solid #10b981; border-radius: 50%; width: 20px; height: 20px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="p-6 min-h-screen flex flex-col items-center">
+
+    <div class="max-w-6xl w-full space-y-6">
+        <!-- Header -->
+        <div class="flex justify-between items-center mb-6">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="box" class="w-6 h-6 text-emerald-600"></i> Monitor Stok Fisik Real-time
+                </h1>
+                <p class="text-sm text-slate-500 mt-1">Kalkulasi otomatis: Pembelian - Penjualan + Koreksi Fisik (Data asli tidak diubah).</p>
+            </div>
+            <a href="staf.html" class="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg flex items-center gap-2 transition shadow-sm">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i> Kembali ke Staf
+            </a>
+        </div>
+
+        <!-- Ringkasan Stok -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="glass-card p-4 rounded-xl border-l-4 border-blue-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Total Masuk (Pembelian)</p>
+                <h3 id="total-in" class="text-2xl font-bold text-slate-800 mt-1">0 Kg</h3>
+            </div>
+            <div class="glass-card p-4 rounded-xl border-l-4 border-red-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Total Keluar (Penjualan)</p>
+                <h3 id="total-out" class="text-2xl font-bold text-slate-800 mt-1">0 Kg</h3>
+            </div>
+            <div class="glass-card p-4 rounded-xl border-l-4 border-emerald-500">
+                <p class="text-[10px] font-bold text-slate-400 uppercase">Sisa Stok Fisik Aktual</p>
+                <h3 id="total-physical" class="text-2xl font-bold text-slate-800 mt-1">0 Kg</h3>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Form Timbang Ulang / Koreksi -->
+            <div class="glass-card p-6 rounded-2xl">
+                <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
+                    <i data-lucide="scale" class="w-5 h-5 text-indigo-500"></i> Timbang Ulang / Koreksi Fisik
+                </h2>
+                <form id="timbang-form" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Pilih Jenis Barang</label>
+                        <select id="timbang-item" required class="custom-scroll w-full border border-slate-200 rounded-xl p-3 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <option value="">-- Pilih Item --</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Stok Sistem Saat Ini</label>
+                            <input type="text" id="timbang-system-stock" readonly class="w-full border border-slate-200 bg-slate-100 rounded-xl p-3 text-sm font-mono text-slate-500 cursor-not-allowed">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 mb-1">Hasil Timbang Aktual (Kg)</label>
+                            <input type="number" id="timbang-actual" step="0.1" required placeholder="0" class="w-full border border-slate-200 rounded-xl p-3 text-sm font-mono outline-none focus:ring-2 focus:ring-indigo-500 bg-white">
+                        </div>
+                    </div>
+                    <div id="timbang-diff-display" class="hidden p-3 rounded-xl border text-center text-sm font-bold"></div>
+                    <button type="submit" id="btn-save-timbang" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-500/20 transition flex items-center justify-center gap-2">
+                        <i data-lucide="save" class="w-5 h-5"></i> Simpan Koreksi Fisik
+                    </button>
+                </form>
+            </div>
+
+            <!-- Form Input Manual Pengurangan (KHUSUS PENJUALAN NAMA BEDA) -->
+            <div class="glass-card p-6 rounded-2xl">
+                <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2 mb-4">
+                    <i data-lucide="shopping-cart" class="w-5 h-5 text-emerald-500"></i> Kurangi Stok via Penjualan
+                </h2>
+                <p class="text-xs text-slate-500 mb-4 italic">*Gunakan ini jika menjual barang dengan nama berbeda (B/C) tapi mengambil stok dari Master (A). Stok A akan berkurang permanen.</p>
+                
+                <form id="manual-reduction-form" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Sumber Stok (Barang A - Dari Master)</label>
+                        <select id="manual-source-item" required class="custom-scroll w-full border border-slate-200 rounded-xl p-3 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                            <option value="">-- Pilih Item Sumber --</option>
+                        </select>
+                    </div>
+                    
+                    <!-- PERUBAHAN 1: Dropdown Nama Barang Terjual (B/C) dari Riwayat Penjualan -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Nama Barang Terjual (B / C)</label>
+                        <select id="manual-sold-item" required class="custom-scroll w-full border border-slate-200 rounded-xl p-3 text-sm bg-white focus:ring-2 focus:ring-emerald-500 outline-none">
+                            <option value="">-- Pilih dari Riwayat Penjualan --</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 mb-1">Jumlah Berat Terjual (Kg)</label>
+                        <input type="number" id="manual-weight" step="0.1" required placeholder="0" class="w-full border border-slate-200 rounded-xl p-3 text-sm font-mono outline-none focus:ring-2 focus:ring-emerald-500 bg-white">
+                    </div>
+                    <button type="submit" id="btn-process-manual" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-xl shadow-lg transition flex items-center justify-center gap-2">
+                        <i data-lucide="minus-circle" class="w-5 h-5"></i> Proses Pengurangan Stok
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Tabel Monitor Stok Detail -->
+        <div class="glass-card rounded-2xl overflow-hidden">
+            <div class="p-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center">
+                <h2 class="text-sm font-bold text-slate-700">Detail Pergerakan Stok per Item</h2>
+                <button onclick="loadStockData()" class="text-xs bg-white border border-slate-200 hover:bg-slate-50 px-3 py-1.5 rounded-lg flex items-center gap-1 transition">
+                    <i data-lucide="refresh-cw" class="w-3 h-3"></i> Refresh Data
+                </button>
+            </div>
+            <div class="overflow-x-auto max-h-[500px]">
+                <table class="w-full text-sm text-left">
+                    <thead class="text-xs text-slate-500 uppercase bg-slate-50 sticky top-0 z-10">
+                        <tr>
+                            <th class="px-6 py-3">Nama Barang</th>
+                            <th class="px-6 py-3 text-right">Total Masuk</th>
+                            <th class="px-6 py-3 text-right">Total Keluar</th>
+                            <th class="px-6 py-3 text-right">Koreksi Fisik</th>
+                            <th class="px-6 py-3 text-right">Sisa Stok Fisik</th>
+                        </tr>
+                    </thead>
+                    <tbody id="stock-monitor-body" class="divide-y divide-slate-100">
+                        <tr><td colspan="5" class="px-6 py-8 text-center"><div class="loader mx-auto"></div></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-800 text-white px-5 py-3 rounded-full shadow-2xl text-xs font-medium hidden z-50 flex items-center gap-2 transition-all duration-300 border border-slate-700 no-print">
+        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i><span id="toast-msg">Berhasil!</span>
+    </div>
+
+    <script>
+        const API_URL = "https://script.google.com/macros/s/AKfycbylgW2dzHDG51D9qHtDJ0K5cwmidBgwK9Y7a1lPEoYRskK0kXRrEUYSbjjAFeOyi-Dz/exec";
+        
+        let masterItems = [];
+        let currentStock = {}; 
+        let physicalCorrections = {}; 
+        let soldItemHistory = []; // Array untuk menyimpan riwayat penjualan unik
+
+        function parseInputNumber(val) { if (!val) return 0; return parseFloat(String(val).replace(',', '.')) || 0; }
+        function formatNumber(num) { return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(num || 0); }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            lucide.createIcons();
+            loadStockData();
+        });
+
+        async function loadStockData() {
+            const tbody = document.getElementById('stock-monitor-body');
+            tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-8 text-center"><div class="loader mx-auto"></div></td></tr>';
+
+            try {
+                const [masterRes, trxRes, correctionRes] = await Promise.all([
+                    fetch(`${API_URL}?action=getMasterData`).then(r => r.json()),
+                    fetch(`${API_URL}?action=getTransactions`).then(r => r.json()),
+                    fetch(`${API_URL}?action=getPhysicalCorrections`).then(r => r.json())
+                ]);
+
+                if (masterRes.status === 'success') masterItems = masterRes.items;
+                
+                processStockData(trxRes);
+                
+                if (correctionRes.status === 'success' && correctionRes.data) {
+                    physicalCorrections = {};
+                    correctionRes.data.forEach(c => { 
+                        const existing = physicalCorrections[c.Nama_Item] || 0;
+                        physicalCorrections[c.Nama_Item] = existing + parseFloat(c.Selisih); 
+                    });
+                }
+                
+                renderStockMonitorTable();
+                populateDropdowns();
+                updateSummaryCards();
+
+            } catch (e) {
+                console.error(e);
+                tbody.innerHTML = '<tr><td colspan="5" class="px-6 py-8 text-center text-red-500">Gagal memuat data. Pastikan menggunakan Live Server.</td></tr>';
+            }
+        }
+
+        function processStockData(res) {
+            currentStock = {};
+            soldItemHistory = []; // Reset riwayat
+            const uniqueSoldMap = new Map(); // Gunakan Map untuk mencegah duplikat kombinasi Offtaker-Barang
+            
+            // Inisialisasi dari Master Data
+            masterItems.forEach(item => {
+                currentStock[item.name] = { qtyIn: 0, qtyOut: 0, unit: item.satuan || 'Kg', price: item.price || 0 };
+            });
+
+            // Hitung Pembelian
+            if (res.pembelian) {
+                res.pembelian.forEach(t => {
+                    const status = String(t.Status || '').trim().toLowerCase();
+                    if (status === 'paid' || status === 'pending' || status === '') {
+                        const item = t.Nama_Barang_Material;
+                        const qty = parseFloat(t.Jumlah_Kg_Unit) || 0;
+                        if (currentStock[item]) currentStock[item].qtyIn += qty;
+                        else currentStock[item] = { qtyIn: qty, qtyOut: 0, unit: 'Kg', price: 0 };
+                    }
+                });
+            }
+
+            // Hitung Penjualan & Kumpulkan Riwayat Unik
+            if (res.penjualan) {
+                res.penjualan.forEach(t => {
+                    const status = String(t.Status || '').trim().toLowerCase();
+                    if (status === 'paid') {
+                        const item = t.Nama_Barang_Material;
+                        const buyer = t.Nama_Offtaker_Buyer || 'Tanpa Buyer';
+                        const qty = parseFloat(t.Jumlah_Kg_Unit) || 0;
+                        
+                        if (currentStock[item]) currentStock[item].qtyOut += qty;
+                        else currentStock[item] = { qtyIn: 0, qtyOut: qty, unit: 'Kg', price: 0 };
+
+                        // Buat kunci unik untuk kombinasi Buyer-Item
+                        const key = `${buyer} - ${item}`;
+                        if (!uniqueSoldMap.has(key)) {
+                            uniqueSoldMap.set(key, { buyer, item, lastQty: qty });
+                        }
+                    }
+                });
+            }
+            
+            // Konversi Map ke Array untuk dropdown
+            soldItemHistory = Array.from(uniqueSoldMap.values()).sort((a, b) => a.buyer.localeCompare(b.buyer));
+        }
+
+        function getPhysicalStock(name) {
+            if (!currentStock[name]) return 0;
+            const sys = currentStock[name].qtyIn - currentStock[name].qtyOut;
+            return sys + (physicalCorrections[name] || 0);
+        }
+
+        function renderStockMonitorTable() {
+            const tbody = document.getElementById('stock-monitor-body');
+            let html = '';
+            
+            const sortedKeys = Object.keys(currentStock).sort((a, b) => {
+                const idxA = masterItems.findIndex(m => m.name === a);
+                const idxB = masterItems.findIndex(m => m.name === b);
+                return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
+            });
+
+            sortedKeys.forEach(name => {
+                const data = currentStock[name];
+                const sysQty = data.qtyIn - data.qtyOut;
+                const corr = physicalCorrections[name] || 0;
+                const phys = sysQty + corr;
+                
+                let corrClass = corr === 0 ? 'text-slate-400' : (corr > 0 ? 'text-blue-600' : 'text-red-600');
+                let physClass = phys <= 0 ? 'text-red-600 font-bold' : 'text-emerald-600 font-bold';
+
+                html += `<tr class="hover:bg-slate-50 transition border-b border-slate-100">
+                    <td class="px-6 py-3 font-medium text-slate-800">${name}</td>
+                    <td class="px-6 py-3 text-right font-mono text-blue-600">${formatNumber(data.qtyIn)}</td>
+                    <td class="px-6 py-3 text-right font-mono text-red-500">${formatNumber(data.qtyOut)}</td>
+                    <td class="px-6 py-3 text-right font-mono ${corrClass}">${corr !== 0 ? (corr > 0 ? '+' : '') + formatNumber(corr) : '-'}</td>
+                    <td class="px-6 py-3 text-right font-mono ${physClass}">${formatNumber(phys)}</td>
+                </tr>`;
+            });
+            
+            tbody.innerHTML = html || '<tr><td colspan="5" class="px-6 py-8 text-center text-slate-400">Tidak ada data stok.</td></tr>';
+        }
+
+        function populateDropdowns() {
+            const timbangSelect = document.getElementById('timbang-item');
+            const manualSourceSelect = document.getElementById('manual-source-item');
+            const manualSoldSelect = document.getElementById('manual-sold-item');
+            
+            // 1. Dropdown Timbang Ulang (Semua Item)
+            let allOptions = '<option value="">-- Pilih Item --</option>';
+            Object.keys(currentStock).sort().forEach(name => {
+                const phys = getPhysicalStock(name);
+                allOptions += `<option value="${name}" data-phys="${phys}">${name} (Fisik: ${formatNumber(phys)} ${currentStock[name].unit})</option>`;
+            });
+            timbangSelect.innerHTML = allOptions;
+
+            // 2. Dropdown Sumber Stok (Hanya Master dengan Stok Fisik > 0)
+            let sourceOptions = '<option value="">-- Pilih Item Sumber (A) --</option>';
+            masterItems.forEach(item => {
+                if (currentStock[item.name]) {
+                    const phys = getPhysicalStock(item.name);
+                    const unit = item.satuan || currentStock[item.name].unit || 'Kg';
+                    if (phys > 0) { 
+                        sourceOptions += `<option value="${item.name}" data-phys="${phys}">${item.name} (Tersedia: ${formatNumber(phys)} ${unit})</option>`;
+                    }
+                }
+            });
+            manualSourceSelect.innerHTML = sourceOptions;
+
+            // 3. Dropdown Nama Barang Terjual (Dari Riwayat Penjualan Unik)
+            let soldOptions = '<option value="">-- Pilih dari Riwayat Penjualan --</option>';
+            soldItemHistory.forEach(hist => {
+                const displayText = `${hist.buyer} - ${hist.item} (Terakhir: ${formatNumber(hist.lastQty)} Kg)`;
+                // Kita simpan data lengkap di value sebagai JSON string untuk kemudahan pengambilan nanti
+                const valueData = JSON.stringify({ buyer: hist.buyer, item: hist.item });
+                soldOptions += `<option value='${valueData}'>${displayText}</option>`;
+            });
+            manualSoldSelect.innerHTML = soldOptions;
+        }
+
+        function updateSummaryCards() {
+            let totalIn = 0, totalOut = 0, totalPhys = 0;
+            
+            Object.keys(currentStock).forEach(name => {
+                totalIn += currentStock[name].qtyIn;
+                totalOut += currentStock[name].qtyOut;
+                totalPhys += getPhysicalStock(name);
+            });
+
+            document.getElementById('total-in').innerText = formatNumber(totalIn) + ' Kg';
+            document.getElementById('total-out').innerText = formatNumber(totalOut) + ' Kg';
+            document.getElementById('total-physical').innerText = formatNumber(totalPhys) + ' Kg';
+        }
+
+        // --- Event Listeners Timbang Ulang ---
+        document.getElementById('timbang-item').addEventListener('change', function() {
+            const name = this.value;
+            const display = document.getElementById('timbang-system-stock');
+            const diffDisplay = document.getElementById('timbang-diff-display');
+            diffDisplay.classList.add('hidden');
+            
+            if (name && currentStock[name]) {
+                const sys = getPhysicalStock(name);
+                display.value = `${formatNumber(sys)} ${currentStock[name].unit}`;
+            } else {
+                display.value = '';
+            }
+        });
+
+        document.getElementById('timbang-actual').addEventListener('input', function() {
+            const name = document.getElementById('timbang-item').value;
+            const actual = parseFloat(this.value);
+            const diffDisplay = document.getElementById('timbang-diff-display');
+            
+            if (!name || isNaN(actual)) { diffDisplay.classList.add('hidden'); return; }
+            
+            const currentPhys = getPhysicalStock(name);
+            const diff = actual - currentPhys;
+            
+            diffDisplay.classList.remove('hidden');
+            if (diff === 0) {
+                diffDisplay.className = 'p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-center text-sm font-bold text-emerald-700';
+                diffDisplay.innerText = '✅ Sesuai dengan stok fisik saat ini';
+            } else if (diff > 0) {
+                diffDisplay.className = 'p-3 rounded-xl border border-blue-200 bg-blue-50 text-center text-sm font-bold text-blue-700';
+                diffDisplay.innerText = `⬆️ Lebih ${formatNumber(diff)} Kg`;
+            } else {
+                diffDisplay.className = 'p-3 rounded-xl border border-red-200 bg-red-50 text-center text-sm font-bold text-red-700';
+                diffDisplay.innerText = `⬇️ Susut ${formatNumber(Math.abs(diff))} Kg`;
+            }
+        });
+
+        document.getElementById('timbang-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-save-timbang');
+            const name = document.getElementById('timbang-item').value;
+            const actual = parseFloat(document.getElementById('timbang-actual').value);
+            
+            if (!name) return showToast("Pilih item terlebih dahulu!", true);
+            
+            btn.disabled = true; btn.innerHTML = '<div class="loader w-5 h-5 border-2 border-white border-t-transparent mx-auto"></div>';
+            
+            try {
+                const currentPhys = getPhysicalStock(name);
+                const diff = actual - currentPhys;
+                
+                await fetch(API_URL, { 
+                    method: 'POST', mode: 'no-cors', headers: {'Content-Type': 'application/json'}, 
+                    body: JSON.stringify({ 
+                        action: 'savePhysicalCorrection', 
+                        itemName: name, 
+                        actualQty: actual, 
+                        systemQty: currentPhys,
+                        user: 'Staf-Fisik',
+                        timestamp: new Date().toISOString() 
+                    }) 
+                });
+                
+                physicalCorrections[name] = (physicalCorrections[name] || 0) + diff;
+
+                showToast(`✅ Koreksi berhasil! Selisih ${formatNumber(diff)} Kg tersimpan permanen.`);
+                
+                e.target.reset();
+                document.getElementById('timbang-diff-display').classList.add('hidden');
+                renderStockMonitorTable();
+                populateDropdowns();
+                updateSummaryCards();
+                
+            } catch (err) { 
+                console.error(err);
+                showToast("❌ Gagal menyimpan koreksi.", true); 
+            } finally { 
+                btn.disabled = false; 
+                btn.innerHTML = '<i data-lucide="save" class="w-5 h-5"></i> Simpan Koreksi Fisik'; 
+                lucide.createIcons(); 
+            }
+        });
+
+        // --- Logika Pengurangan Stok Manual (PENJUALAN NAMA BEDA) ---
+        document.getElementById('manual-reduction-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-process-manual');
+            
+            const sourceName = document.getElementById('manual-source-item').value; // Barang A (Sumber Stok)
+            const soldItemDataStr = document.getElementById('manual-sold-item').value; // Data JSON Barang B/C
+            const weight = parseFloat(document.getElementById('manual-weight').value);
+            
+            if (!sourceName || !soldItemDataStr || isNaN(weight) || weight <= 0) {
+                return showToast("Lengkapi semua data dengan benar!", true);
+            }
+
+            // Parse data JSON dari dropdown
+            let soldData;
+            try {
+                soldData = JSON.parse(soldItemDataStr);
+            } catch (err) {
+                return showToast("Format data penjualan tidak valid.", true);
+            }
+
+            const soldBuyer = soldData.buyer;
+            const soldItemName = soldData.item;
+
+            const currentPhys = getPhysicalStock(sourceName);
+            if (weight > currentPhys) {
+                return showToast(`Stok '${sourceName}' tidak cukup! Tersedia: ${formatNumber(currentPhys)} Kg`, true);
+            }
+
+            btn.disabled = true; btn.innerHTML = '<div class="loader w-5 h-5 border-2 border-white border-t-transparent mx-auto"></div>';
+
+            try {
+                // 1. LANGSUNG KURANGI STOK DI VARIABEL LOKAL
+                currentStock[sourceName].qtyOut += weight;
+                
+                // 2. Simpan sebagai koreksi NEGATIF agar persisten
+                const oldCorr = physicalCorrections[sourceName] || 0;
+                const newCorr = oldCorr - weight;
+                
+                const newSys = currentStock[sourceName].qtyIn - currentStock[sourceName].qtyOut;
+                const newActual = newSys + newCorr;
+
+                // Simpan info penjualan lengkap di kolom User untuk pelacakan
+                const userNote = `Sold-to: ${soldBuyer} | As: ${soldItemName}`;
+
+                await fetch(API_URL, { 
+                    method: 'POST', 
+                    mode: 'no-cors', 
+                    headers: {'Content-Type': 'application/json'}, 
+                    body: JSON.stringify({ 
+                        action: 'savePhysicalCorrection', 
+                        itemName: sourceName, 
+                        actualQty: newActual, 
+                        systemQty: newSys, 
+                        user: userNote, 
+                        timestamp: new Date().toISOString() 
+                    }) 
+                });
+                
+                physicalCorrections[sourceName] = newCorr;
+
+                showToast(`✅ Stok '${sourceName}' BERKURANG ${formatNumber(weight)} Kg (Terjual ke ${soldBuyer} sebagai ${soldItemName})`);
+                e.target.reset();
+                
+                renderStockMonitorTable();
+                populateDropdowns();
+                updateSummaryCards();
+
+            } catch (err) { 
+                console.error(err);
+                showToast("❌ Gagal memproses pengurangan.", true); 
+            } finally { 
+                btn.disabled = false; 
+                btn.innerHTML = '<i data-lucide="minus-circle" class="w-5 h-5"></i> Proses Pengurangan Stok'; 
+                lucide.createIcons(); 
+            }
+        });
+
+        function showToast(msg, isError=false) { 
+            const toast=document.getElementById('toast'); 
+            document.getElementById('toast-msg').innerText=msg; 
+            toast.className=`fixed bottom-6 left-1/2 -translate-x-1/2 ${isError?'bg-red-500 text-white border-red-600':'bg-slate-800 text-white border-slate-700'} px-5 py-3 rounded-full shadow-2xl text-xs font-medium z-50 flex items-center gap-2 transition-all duration-300 border`; 
+            toast.classList.remove('hidden'); 
+            setTimeout(()=>toast.classList.add('hidden'), 3000); 
+        }
+    </script>
+</body>
+</html>
